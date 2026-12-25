@@ -1,0 +1,8 @@
+[Unit]
+Description=Taiwan Public Bike Platform (Rust axum) socket
+
+[Socket]
+ListenStream=127.0.0.1:8922
+
+[Install]
+WantedBy=sockets.target

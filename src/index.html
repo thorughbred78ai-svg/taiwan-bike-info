@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣公共自行車使用平台 Taiwan Public Bike Platform</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%231e8449%22/><text x=%2250%22 y=%2268%22 font-size=%2252%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22>B</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#17242e;--muted:#5b6b78;--accent:#1e8449;--accent2:#e67e22;--line:#d8e0e7;--bad:#c0392b}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,#145a32,#1e8449);color:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header h1{font-size:20px;margin:0}header .sub{font-size:12px;opacity:.92}
+.wrap{max-width:1280px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{font-size:13px;color:var(--muted)}
+select,input,button{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink)}
+button{background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer}
+button.ghost{background:#fff;color:var(--accent)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{background:#e8eef3;color:var(--ink);border-color:var(--line)}
+.tabs button.active{background:var(--accent);color:#fff}
+#map{height:520px;border-radius:10px;border:1px solid var(--line);z-index:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stat{background:#eaf5ee;border-radius:8px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;color:var(--accent)}
+.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.scroll{max-height:460px;overflow:auto}
+.muted{color:var(--muted);font-size:12px}
+.err{color:var(--bad);white-space:pre-wrap;word-break:break-word}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;background:#e8eef3;font-size:12px;margin-right:4px}
+.badge.ok{background:#d5f5e3}.badge.warn{background:#fdebd0}.badge.none{background:#f5b7b1}.badge.elec{background:#fde8f0;color:#8e2a5b}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}#map{height:380px}}
+footer{font-size:12px;color:var(--muted);padding:0 18px 24px;max-width:1280px;margin:0 auto}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">台灣公共自行車使用平台</h1>
+    <div class="sub" id="subtitle">GIS 站點・即時可借車輛／可還空位・費用與會員・地址查鄰近站點</div>
+  </div>
+  <button class="ghost" id="langBtn">English</button>
+</header>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <label id="cityLabel">資料範圍</label>
+      <select id="city"></select>
+      <button id="loadBtn">載入</button>
+      <label><input type="checkbox" id="autoRefresh"> <span id="autoLabel">每60秒自動更新</span></label>
+      <span class="muted" id="sourceNote"></span>
+    </div>
+    <div class="row" id="tdxRow" style="margin-top:8px;display:none">
+      <label>TDX Client Id</label><input id="tdxId" size="22" autocomplete="off">
+      <label>Client Secret</label><input id="tdxSecret" type="password" size="22" autocomplete="off">
+      <button class="ghost" id="tdxCheckBtn">驗證金鑰</button>
+      <span class="muted" id="tdxNote">金鑰只保存在本頁記憶體，經本機服務換 token，不儲存、不記錄。未填則用訪客模式（配額極低）。</span>
+      <span id="tdxStatus"></span>
+    </div>
+    <div id="loadError" class="err" style="margin-top:6px"></div>
+    <div class="stats" id="stats" style="margin-top:10px"></div>
+    <div class="muted" id="countyNote" style="margin-top:6px"></div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button data-tab="mapTab" class="active" id="tabMap">GIS 圖台</button>
+    <button data-tab="nearTab" id="tabNear">地址查鄰近站點</button>
+    <button data-tab="fareTab" id="tabFare">費用與會員</button>
+    <button data-tab="dirTab" id="tabDir">22 縣市目錄</button>
+    <button data-tab="srcTab" id="tabSrc">資料來源</button>
+  </div>
+
+  <section id="mapTab" class="card">
+    <div class="row" style="margin-bottom:8px">
+      <input id="q" size="26" placeholder="站名 / 地址關鍵字">
+      <select id="district"><option value="">全部行政區</option></select>
+      <label><input type="checkbox" id="onlyRent"> <span id="onlyRentLabel">有車可借</span></label>
+      <label><input type="checkbox" id="onlyReturn"> <span id="onlyReturnLabel">有位可還</span></label>
+      <label><input type="checkbox" id="onlyElectric"> <span id="onlyElectricLabel">有電輔車</span></label>
+      <button id="searchBtn">搜尋</button>
+      <span class="muted" id="legend">綠＝有車有位、橘＝車或位偏少、紅＝無車或無位、灰＝暫停營運；點地圖查附近站點</span>
+    </div>
+    <div id="map"></div>
+    <div class="scroll" style="margin-top:10px"><table>
+      <thead><tr id="stationHead"></tr></thead><tbody id="stationBody"></tbody>
+    </table></div>
+    <div class="row" style="margin-top:8px">
+      <a id="geojsonLink" href="#" target="_blank">GeoJSON</a>
+      <a id="csvLink" href="#" target="_blank">CSV</a>
+      <span class="muted" id="listNote"></span>
+    </div>
+  </section>
+
+  <section id="nearTab" class="card" style="display:none">
+    <div class="row">
+      <input id="addr" size="38" placeholder="地址 / 地標 / 站名（例：台北101、桃園車站）">
+      <label id="radiusLabel">半徑（公尺）</label>
+      <select id="radius"><option>300</option><option selected>800</option><option>1500</option><option>3000</option></select>
+      <button id="nearBtn">查詢鄰近站點</button>
+      <button class="ghost" id="geoBtn">使用我的位置</button>
+    </div>
+    <div class="muted" id="nearNote" style="margin:8px 0">門牌地址定位受 OpenStreetMap 資料完整度限制，查無時請用地標、站名或在地圖上點選。</div>
+    <div id="nearError" class="err"></div>
+    <div class="scroll"><table>
+      <thead><tr id="nearHead"></tr></thead><tbody id="nearBody"></tbody>
+    </table></div>
+  </section>
+
+  <section id="fareTab" class="card" style="display:none">
+    <div id="fareCounty"></div>
+    <h3 id="fareCalcTitle">費用估算</h3>
+    <div class="row">
+      <label id="fareCountyLabel">借車縣市</label><select id="fareCountySel"></select>
+      <label id="fareMinutesLabel">騎乘分鐘</label><input id="fareMinutes" type="number" value="45" min="1" max="10080" style="width:90px">
+      <label><input type="checkbox" id="fareElectric"> <span id="fareElectricLabel">電輔車</span></label>
+      <button id="fareBtn">估算</button>
+      <b id="fareResult"></b>
+    </div>
+    <div class="muted" id="fareNote" style="margin-top:8px"></div>
+  </section>
+
+  <section id="dirTab" class="card" style="display:none">
+    <div class="muted" id="dirNote" style="margin-bottom:8px"></div>
+    <div class="scroll"><table>
+      <thead><tr id="dirHead"></tr></thead><tbody id="dirBody"></tbody>
+    </table></div>
+  </section>
+
+  <section id="srcTab" class="card" style="display:none">
+    <div id="srcBody"></div>
+  </section>
+</div>
+<footer id="footer">非官方發布。可借車輛與可還空位以營運單位即時資料為準；費用為估算，實際以營運單位公告與扣款為準。創作者 HHHuang，MIT 授權。</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const I18N={
+zh:{title:"台灣公共自行車使用平台",subtitle:"GIS 站點・即時可借車輛／可還空位・費用與會員・地址查鄰近站點",lang:"English",city:"資料範圍",load:"載入",auto:"每60秒自動更新",tdxCheck:"驗證金鑰",tdxNote:"金鑰只保存在本頁記憶體，經本機服務換 token，不儲存、不記錄。未填則用訪客模式（配額極低）。",tabMap:"GIS 圖台",tabNear:"地址查鄰近站點",tabFare:"費用與會員",tabDir:"22 縣市目錄",tabSrc:"資料來源",qPh:"站名 / 地址關鍵字",allDist:"全部行政區",onlyRent:"有車可借",onlyReturn:"有位可還",onlyElectric:"有電輔車",search:"搜尋",legend:"綠＝有車有位、橘＝車或位偏少、紅＝無車或無位、灰＝暫停營運；點地圖查附近站點",addrPh:"地址 / 地標 / 站名（例：台北101、桃園車站）",radius:"半徑（公尺）",nearBtn:"查詢鄰近站點",geoBtn:"使用我的位置",nearNote:"門牌地址定位受 OpenStreetMap 資料完整度限制，查無時請用地標、站名或在地圖上點選。",fareCalc:"費用估算",fareCounty:"借車縣市",fareMinutes:"騎乘分鐘",fareElectric:"電輔車",fareBtn:"估算",footer:"非官方發布。可借車輛與可還空位以營運單位即時資料為準；費用為估算，實際以營運單位公告與扣款為準。創作者 HHHuang，MIT 授權。",stations:"站點",active:"營運中",rent:"可借車輛",docks:"可還空位",electric:"電輔車",withBikes:"有車站點",withDocks:"有位站點",name:"站名",district:"行政區",address:"地址",capacity:"總格",general:"一般車",status:"狀態",updated:"更新時間",distance:"距離",walk:"步行約（分）",suspended:"暫停營運",normal:"正常",noDetail:"上游無明細",county:"縣市",system:"系統",access:"查詢方式",official:"官方連結",fare:"費用",member:"會員加入方式",note:"備註",dirNote:"有公共自行車系統 16 縣市（YouBike 13＋MOOVO 彰化/雲林/花蓮）；基隆、南投、宜蘭、澎湖、金門、連江目前無系統，如實標示不假造。免金鑰即時：臺北、新北、桃園；其餘需自填 TDX 金鑰或官方網站。",loading:"載入中…",failed:"載入失敗：",stale:"（上游失敗，顯示舊資料）",listShown:(a,b)=>`顯示 ${a} / ${b} 站（地圖顯示全部篩選結果）`,nearCenter:"定位：",noNear:"此半徑內無站點，請放大半徑或確認縣市範圍。",farePay:(n,b,s)=>`估計實付 NT$${n}（原價 NT$${b}，補助 NT$${s}）`,noSystem:"此縣市無公共自行車系統，無法估算。",geoFail:"無法取得位置，請改用地址查詢或地圖點選。"},
+en:{title:"Taiwan Public Bike Platform",subtitle:"GIS stations, live bikes/docks, fares and membership, nearby stations by address",lang:"Chinese",city:"Dataset",load:"Load",auto:"Auto-refresh every 60s",tdxCheck:"Verify key",tdxNote:"Key stays in page memory and is exchanged via the local service only; never stored or logged. Without a key, guest mode has a tiny quota.",tabMap:"GIS Map",tabNear:"Nearby by Address",tabFare:"Fares & Membership",tabDir:"22-County Directory",tabSrc:"Data Sources",qPh:"Station / address keyword",allDist:"All districts",onlyRent:"Bikes available",onlyReturn:"Docks available",onlyElectric:"E-bikes available",search:"Search",legend:"Green = bikes and docks, orange = low, red = none, grey = suspended; click map for nearby stations",addrPh:"Address / landmark / station (e.g. Taipei 101)",radius:"Radius (m)",nearBtn:"Find nearby stations",geoBtn:"Use my location",nearNote:"House-number geocoding depends on OpenStreetMap coverage; try a landmark, station name, or map click if not found.",fareCalc:"Fare Estimator",fareCounty:"Rental county",fareMinutes:"Minutes",fareElectric:"E-bike",fareBtn:"Estimate",footer:"Unofficial. Availability follows operator realtime data; fares are estimates and operator announcements/charges prevail. Creator HHHuang, MIT license.",stations:"Stations",active:"Active",rent:"Bikes to rent",docks:"Docks to return",electric:"E-bikes",withBikes:"Stations with bikes",withDocks:"Stations with docks",name:"Station",district:"District",address:"Address",capacity:"Capacity",general:"General",status:"Status",updated:"Updated",distance:"Distance",walk:"Walk (min)",suspended:"Suspended",normal:"Active",noDetail:"No upstream detail",county:"County",system:"System",access:"Access",official:"Official link",fare:"Fares",member:"How to join",note:"Notes",dirNote:"16 counties have public bike systems (YouBike 13 + MOOVO Changhua/Yunlin/Hualien); Keelung, Nantou, Yilan, Penghu, Kinmen and Lienchiang have none and are labelled honestly. Keyless realtime: Taipei, New Taipei, Taoyuan; others need a user-supplied TDX key or the official site.",loading:"Loading...",failed:"Load failed: ",stale:" (upstream failed; showing stale data)",listShown:(a,b)=>`Showing ${a} / ${b} stations (map shows all filtered)`,nearCenter:"Located: ",noNear:"No stations within this radius; enlarge it or check the dataset.",farePay:(n,b,s)=>`Estimated pay NT$${n} (before subsidy NT$${b}, subsidy NT$${s})`,noSystem:"No public bike system in this county; cannot estimate.",geoFail:"Location unavailable; use address search or map click."}
+};
+let lang="zh", cities=[], directory=[], summary=null, stations=[], lastNearby=[], lastTotal=0, map, layer, centerMarker, refreshTimer=null;
+const $=id=>document.getElementById(id);
+const t=()=>I18N[lang];
+const hasCJK=s=>/[\u3400-\u9fff]/.test(s||"");
+const cleanEn=s=>hasCJK(s)?"":(s||"");
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function headers(){const h={};const id=$("tdxId").value.trim(),sec=$("tdxSecret").value.trim();if(id&&sec){h["X-TDX-Client-Id"]=id;h["X-TDX-Client-Secret"]=sec}return h}
+async function api(path){const r=await fetch(path,{headers:headers()});const v=await r.json();if(!r.ok)throw new Error(v.error||r.status);return v}
+function cityCode(){return $("city").value}
+function sName(s){return lang==="zh"?s.name_zh:(cleanEn(s.name_en)||s.id)}
+function sDist(s){return lang==="zh"?s.district_zh:cleanEn(s.district_en)}
+function sAddr(s){return lang==="zh"?s.address_zh:cleanEn(s.address_en)}
+function num(v){return v===null||v===undefined?"—":v}
+function stationRow(s,near){
+  const elec=s.electric_bikes===null||s.electric_bikes===undefined?`<span class="muted">${t().noDetail}</span>`:`<span class="badge elec">${s.electric_bikes}</span>`;
+  const rentCls=s.rent_bikes>0?"ok":"none", dockCls=s.return_docks>0?"ok":"none";
+  return `<tr><td><b>${esc(sName(s))}</b><div class="muted">${esc(s.id)}</div></td><td>${esc(sDist(s))}</td><td>${esc(sAddr(s))}</td>`+
+  (near?`<td>${Math.round(s.distance_m)} m</td><td>${s.walk_minutes}</td>`:"")+
+  `<td><span class="badge ${rentCls}">${num(s.rent_bikes)}</span></td><td>${num(s.general_bikes)}</td><td>${elec}</td><td><span class="badge ${dockCls}">${num(s.return_docks)}</span></td><td>${num(s.capacity)}</td><td>${s.active?t().normal:t().suspended}</td><td class="muted">${esc(s.updated_at)}</td></tr>`;
+}
+function heads(near){
+  const cols=[t().name,t().district,t().address,...(near?[t().distance,t().walk]:[]),t().rent,t().general,t().electric,t().docks,t().capacity,t().status,t().updated];
+  return cols.map(c=>`<th>${c}</th>`).join("");
+}
+function markerColor(s){
+  if(!s.active)return"#808b96";
+  if((s.rent_bikes??0)<=0||(s.return_docks??0)<=0)return"#c0392b";
+  if(s.rent_bikes<=3||s.return_docks<=3)return"#e67e22";
+  return"#1e8449";
+}
+function drawMap(list){
+  if(layer)layer.remove();
+  layer=L.layerGroup();
+  list.forEach(s=>{
+    const m=L.circleMarker([s.lat,s.lon],{radius:6,color:"#fff",weight:1,fillColor:markerColor(s),fillOpacity:.9});
+    m.bindPopup(`<b>${esc(sName(s))}</b><br>${esc(sAddr(s))}<br>${t().rent}: ${num(s.rent_bikes)} / ${t().electric}: ${num(s.electric_bikes)} / ${t().docks}: ${num(s.return_docks)}<br><span style="color:#666">${esc(s.updated_at)}</span>`);
+    layer.addLayer(m);
+  });
+  layer.addTo(map);
+}
+async function loadAll(){
+  $("loadError").textContent=t().loading;
+  const city=cityCode();
+  const meta=cities.find(c=>c.code===city);
+  $("tdxRow").style.display=meta&&!meta.keyless?"flex":"none";
+  try{
+    summary=await api(`/api/summary?city=${encodeURIComponent(city)}`);
+    await searchStations(false);
+    $("loadError").textContent=summary.meta.stale?(summary.meta.error||"")+t().stale:"";
+    renderSummary(); renderFareCounty();
+    if(meta)map.setView([meta.lat,meta.lon],12);
+  }catch(e){$("loadError").textContent=t().failed+e.message}
+  $("geojsonLink").href=`/api/export/stations.geojson?city=${encodeURIComponent(city)}`;
+  $("csvLink").href=`/api/export/stations.csv?city=${encodeURIComponent(city)}`;
+}
+async function searchStations(fit=true){
+  const p=new URLSearchParams({city:cityCode(),limit:"5000"});
+  if($("q").value.trim())p.set("q",$("q").value.trim());
+  if($("district").value)p.set("district",$("district").value);
+  if($("onlyRent").checked)p.set("only_rent","1");
+  if($("onlyReturn").checked)p.set("only_return","1");
+  if($("onlyElectric").checked)p.set("only_electric","1");
+  const v=await api("/api/stations?"+p.toString());
+  stations=v.stations;lastTotal=v.total;
+  drawMap(stations);
+  $("stationHead").innerHTML=heads(false);
+  $("stationBody").innerHTML=stations.slice(0,300).map(s=>stationRow(s,false)).join("");
+  $("listNote").textContent=t().listShown(Math.min(300,stations.length),v.total);
+  if(fit&&stations.length){const b=L.latLngBounds(stations.map(s=>[s.lat,s.lon]));map.fitBounds(b.pad(0.05))}
+}
+function renderSummary(){
+  if(!summary)return;
+  const s=summary;
+  $("sourceNote").textContent=(lang==="zh"?s.meta.source_zh:s.meta.source_en)+" · "+s.meta.fetched_seconds_ago+"s";
+  const items=[[s.stations,t().stations],[s.active_stations,t().active],[s.total_rent_bikes,t().rent],[s.total_return_docks,t().docks],[s.total_electric_bikes===null?"—":s.total_electric_bikes,t().electric],[s.stations_with_bikes,t().withBikes],[s.stations_with_docks,t().withDocks]];
+  $("stats").innerHTML=items.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("countyNote").textContent=s.county?(lang==="zh"?s.county.note_zh:s.county.note_en):"";
+  const dists=lang==="zh"?s.districts_zh:s.districts_en;
+  const cur=$("district").value;
+  $("district").innerHTML=`<option value="">${t().allDist}</option>`+dists.map(d=>`<option ${d===cur?"selected":""}>${esc(d)}</option>`).join("");
+}
+function renderFareCounty(){
+  if(!summary||!summary.county){$("fareCounty").innerHTML="";return}
+  const c=summary.county;
+  $("fareCounty").innerHTML=`<h3>${esc(lang==="zh"?c.name_zh:c.name_en)} · ${esc(lang==="zh"?c.system_zh:c.system_en)}</h3>
+  <p><b>${t().fare}:</b> ${esc(lang==="zh"?c.fare_zh:c.fare_en)}</p>
+  <p><b>${t().member}:</b> ${esc(lang==="zh"?c.member_zh:c.member_en)}</p>
+  <p class="muted">${esc(lang==="zh"?c.note_zh:c.note_en)} · <a href="${esc(c.official_url)}" target="_blank" rel="noopener">${t().official}</a></p>`;
+}
+async function nearbyAt(lat,lon,label){
+  const p=new URLSearchParams({city:cityCode(),lat,lon,radius:$("radius").value,limit:"30"});
+  const v=await api("/api/nearby?"+p.toString());
+  showNearby(v,label);
+}
+function showNearby(v,label){
+  $("nearHead").innerHTML=heads(true);
+  lastNearby=v.stations;$("nearBody").innerHTML=v.stations.map(s=>stationRow(s,true)).join("");
+  $("nearError").textContent=v.stations.length?"":t().noNear;
+  if(label)$("nearNote").textContent=t().nearCenter+label;
+  if(v.center){
+    if(centerMarker)centerMarker.remove();
+    centerMarker=L.marker([v.center.lat,v.center.lon]).addTo(map);
+    map.setView([v.center.lat,v.center.lon],15);
+    drawMap(v.stations);
+  }
+}
+async function nearbyAddress(){
+  $("nearError").textContent=t().loading;
+  try{
+    const p=new URLSearchParams({city:cityCode(),q:$("addr").value.trim(),radius:$("radius").value,limit:"30"});
+    const v=await api("/api/nearby-address?"+p.toString());
+    if(v.error&&!v.stations.length){$("nearError").textContent=v.error;$("nearBody").innerHTML="";return}
+    const label=v.center?(lang==="zh"?v.center.label_zh:cleanEn(v.center.label_en)):"";
+    showNearby(v,label||`${v.center.lat.toFixed(5)}, ${v.center.lon.toFixed(5)}`);
+  }catch(e){$("nearError").textContent=t().failed+e.message}
+}
+function renderDirectory(){
+  $("dirNote").textContent=t().dirNote;
+  $("dirHead").innerHTML=[t().county,t().system,t().access,t().fare,t().member,t().note,t().official].map(c=>`<th>${c}</th>`).join("");
+  const labels={keyless_realtime:lang==="zh"?"免金鑰即時":"Keyless realtime",tdx_key:lang==="zh"?"需TDX金鑰":"TDX key",official_site:lang==="zh"?"官方網站":"Official site"};
+  $("dirBody").innerHTML=directory.map(c=>`<tr><td><b>${esc(lang==="zh"?c.name_zh:c.name_en)}</b></td><td>${esc(lang==="zh"?c.system_zh:c.system_en)}</td><td>${c.access.map(a=>`<span class="badge ${a==="keyless_realtime"?"ok":a==="tdx_key"?"warn":""}">${labels[a]||a}</span>`).join("")}${c.dataset?`<div><button class="ghost" data-dataset="${esc(c.dataset)}">${t().load}</button></div>`:""}</td><td>${esc(lang==="zh"?c.fare_zh:c.fare_en)}</td><td>${esc(lang==="zh"?c.member_zh:c.member_en)}</td><td>${esc(lang==="zh"?c.note_zh:c.note_en)}</td><td><a href="${esc(c.official_url)}" target="_blank" rel="noopener">${esc(lang==="zh"?c.official_name_zh:c.official_name_en)}</a></td></tr>`).join("");
+  document.querySelectorAll("[data-dataset]").forEach(b=>b.onclick=()=>{$("city").value=b.dataset.dataset;switchTab("mapTab");loadAll()});
+  $("fareCountySel").innerHTML=directory.map(c=>`<option value="${esc(c.code)}">${esc(lang==="zh"?c.name_zh:c.name_en)}</option>`).join("");
+}
+async function renderSources(){
+  const v=await api("/api/sources");
+  $("srcBody").innerHTML=v.sources.map(s=>`<p><b>${esc(lang==="zh"?s.name_zh:s.name_en)}</b><br><span class="muted">${esc(s.key)} · ${esc(s.verified)}</span><br><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a></p>`).join("")+
+  `<p class="muted">${esc(lang==="zh"?v.disclaimer_zh:v.disclaimer_en)}</p>`;
+}
+function switchTab(id){
+  ["mapTab","nearTab","fareTab","dirTab","srcTab"].forEach(x=>$(x).style.display=x===id?"block":"none");
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
+  if(id==="mapTab")setTimeout(()=>map.invalidateSize(),50);
+}
+function applyLang(){
+  const x=t();
+  document.title=x.title;$("title").textContent=x.title;$("subtitle").textContent=x.subtitle;$("langBtn").textContent=x.lang;
+  $("cityLabel").textContent=x.city;$("loadBtn").textContent=x.load;$("autoLabel").textContent=x.auto;
+  $("tdxCheckBtn").textContent=x.tdxCheck;$("tdxNote").textContent=x.tdxNote;
+  $("tabMap").textContent=x.tabMap;$("tabNear").textContent=x.tabNear;$("tabFare").textContent=x.tabFare;$("tabDir").textContent=x.tabDir;$("tabSrc").textContent=x.tabSrc;
+  $("q").placeholder=x.qPh;$("onlyRentLabel").textContent=x.onlyRent;$("onlyReturnLabel").textContent=x.onlyReturn;$("onlyElectricLabel").textContent=x.onlyElectric;
+  $("searchBtn").textContent=x.search;$("legend").textContent=x.legend;$("addr").placeholder=x.addrPh;$("radiusLabel").textContent=x.radius;
+  $("nearBtn").textContent=x.nearBtn;$("geoBtn").textContent=x.geoBtn;$("nearNote").textContent=x.nearNote;
+  $("fareCalcTitle").textContent=x.fareCalc;$("fareCountyLabel").textContent=x.fareCounty;$("fareMinutesLabel").textContent=x.fareMinutes;
+  $("fareElectricLabel").textContent=x.fareElectric;$("fareBtn").textContent=x.fareBtn;$("footer").textContent=x.footer;
+  $("city").innerHTML=cities.map(c=>`<option value="${c.code}">${esc(lang==="zh"?c.name_zh:c.name_en)}</option>`).join("");
+  renderSummary();renderFareCounty();renderDirectory();renderSources();
+  $("stationHead").innerHTML=heads(false);
+  $("stationBody").innerHTML=stations.slice(0,300).map(s=>stationRow(s,false)).join("");
+  $("listNote").textContent=stations.length?t().listShown(Math.min(300,stations.length),lastTotal):"";
+  $("nearHead").innerHTML=heads(true);
+  $("nearBody").innerHTML=lastNearby.map(s=>stationRow(s,true)).join("");
+  $("fareResult").textContent="";$("fareNote").textContent="";
+  drawMap(stations);
+}
+async function init(){
+  map=L.map("map",{preferCanvas:true}).setView([25.033,121.565],12);
+  const osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19});
+  const nlsc=L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}",{attribution:"NLSC",maxZoom:19});
+  osm.addTo(map);
+  L.control.layers({"OpenStreetMap":osm,"NLSC":nlsc}).addTo(map);
+  map.on("click",async e=>{
+    switchTab("nearTab");
+    try{await nearbyAt(e.latlng.lat,e.latlng.lng,`${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`)}
+    catch(err){$("nearError").textContent=t().failed+err.message}
+  });
+  const c=await api("/api/cities");cities=c.cities;
+  const d=await api("/api/directory");directory=d.counties;
+  applyLang();
+  $("city").value="TaipeiOpen";
+  await loadAll();
+}
+$("langBtn").onclick=()=>{const cur=cityCode();lang=lang==="zh"?"en":"zh";applyLang();$("city").value=cur;renderSummary();renderFareCounty()};
+$("loadBtn").onclick=loadAll;
+$("city").onchange=loadAll;
+$("searchBtn").onclick=()=>searchStations().catch(e=>$("loadError").textContent=t().failed+e.message);
+$("nearBtn").onclick=nearbyAddress;
+$("geoBtn").onclick=()=>{
+  if(!navigator.geolocation){$("nearError").textContent=t().geoFail;return}
+  navigator.geolocation.getCurrentPosition(
+    p=>nearbyAt(p.coords.latitude,p.coords.longitude,`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`).catch(e=>$("nearError").textContent=t().failed+e.message),
+    ()=>$("nearError").textContent=t().geoFail);
+};
+$("fareBtn").onclick=async()=>{
+  try{
+    const p=new URLSearchParams({county:$("fareCountySel").value,minutes:$("fareMinutes").value,electric:$("fareElectric").checked?"1":"0"});
+    const v=await api("/api/fare-estimate?"+p.toString());
+    if(v.estimated_pay_ntd===null){$("fareResult").textContent=t().noSystem;$("fareNote").textContent=lang==="zh"?v.note_zh:v.note_en;return}
+    $("fareResult").textContent=t().farePay(v.estimated_pay_ntd,v.fare_before_subsidy_ntd,v.subsidy_ntd);
+    $("fareNote").textContent=lang==="zh"?v.note_zh:v.note_en;
+  }catch(e){$("fareResult").textContent=t().failed+e.message}
+};
+$("tdxCheckBtn").onclick=async()=>{
+  const r=await fetch("/api/tdx/check",{method:"POST",headers:{"Content-Type":"application/json",...headers()},body:JSON.stringify({client_id:$("tdxId").value.trim(),client_secret:$("tdxSecret").value.trim()})});
+  const v=await r.json();
+  $("tdxStatus").textContent=(v.ok?"OK: ":"")+(lang==="zh"?(v.note_zh||v.error||""):(v.note_en||v.error||""));
+  if(v.ok)loadAll();
+};
+$("autoRefresh").onchange=()=>{
+  if(refreshTimer)clearInterval(refreshTimer);
+  refreshTimer=$("autoRefresh").checked?setInterval(loadAll,60000):null;
+};
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+init().catch(e=>$("loadError").textContent=e.message);
+</script>
+</body>
+</html>
