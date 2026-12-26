@@ -1,3 +1,19 @@
+# Taiwan Bike Info — Live bikes and docks near you
+
+> **Pain point:** Riders arrive at empty docks. This shows live public-bike availability, fares and nearby stations — keyless for Taipei/New Taipei/Taoyuan.
+
+[English](#english) | [繁體中文](#zh-tw)
+
+**One-line install:** `git clone https://github.com/thorughbred78ai-svg/taiwan-bike-info && cd taiwan-bike-info && cargo run --release → http://127.0.0.1:8922`
+
+![screenshot](docs/screenshot.png)
+
+**Ecosystem:** [Taiwan GIS AI](https://github.com/thorughbred78ai-svg/taiwan-gis-ai) · [Gov Data MCP](https://github.com/thorughbred78ai-svg/taiwan-gov-data-mcp) · [Showcase](https://thorughbred78ai-svg.github.io/)
+
+---
+
+<a id="zh-tw"></a>
+
 # 台灣公共自行車使用平台（taiwan-bike-info）
 
 [繁體中文](#繁體中文) | [English](#english)
