@@ -184,6 +184,7 @@ struct App {
     cache: Arc<Mutex<HashMap<String, Dataset>>>,
     tokens: Arc<Mutex<HashMap<String, (String, Instant)>>>,
     geocode_cache: Arc<Mutex<HashMap<String, (Value, Instant)>>>,
+    push_subs: Arc<Mutex<Vec<PushSubscription>>>,
 }
 
 fn now_epoch() -> i64 {
@@ -617,7 +618,7 @@ fn truthy(v: &Option<String>) -> bool {
 }
 
 async fn health() -> Json<Value> {
-    Json(json!({"ok": true, "service": "taiwan-bike-info", "version": env!("CARGO_PKG_VERSION"), "port": 8922}))
+    Json(json!({"ok": true, "service": "taiwan-bike-info", "version": env!("CARGO_PKG_VERSION"), "port": 8922, "pwa": true, "push_enabled": vapid_public_key().is_some()}))
 }
 
 async fn cities_api() -> Json<Value> {
@@ -941,6 +942,228 @@ async fn export_csv(State(app): State<App>, headers: HeaderMap, Query(q): Query<
     }
 }
 
+// ---- v1.2.0 PWA offline + Web Push framework ----
+// Manifest / service worker / offline page / icons are embedded so the
+// single binary stays self-contained. The service worker precaches the
+// app shell and serves same-origin API GETs stale-while-revalidate;
+// cross-origin map tiles/CDN are network-only (offline map may be blank).
+// Cached bike/dock counts may be stale; cannot-judge is never shown as
+// bikes or docks being available.
+// Web Push: the VAPID *public* key comes from VAPID_PUBLIC_KEY only.
+// When unset, push is honestly reported as cannot_judge / not enabled
+// and subscriptions are refused (never a faked success). When set,
+// subscriptions are stored locally only; this service never sends a
+// push itself (no VAPID private key is read or held here).
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+struct PushKeys {
+    p256dh: String,
+    auth: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+struct PushSubscription {
+    endpoint: String,
+    #[serde(default, rename = "expirationTime")]
+    expiration_time: Option<Value>,
+    keys: PushKeys,
+}
+
+fn vapid_public_key() -> Option<String> {
+    std::env::var("VAPID_PUBLIC_KEY")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+fn data_dir() -> std::path::PathBuf {
+    if let Ok(d) = std::env::var("DATA_DIR") {
+        return d.into();
+    }
+    let exe = std::env::current_exe().unwrap_or_default();
+    if let Some(p) = exe.parent().and_then(|p| p.parent()) {
+        let d = p.join("data");
+        if d.is_dir() {
+            return d;
+        }
+    }
+    "data".into()
+}
+
+fn push_subs_path() -> std::path::PathBuf {
+    data_dir().join("push_subscriptions.json")
+}
+
+fn load_push_subs() -> Vec<PushSubscription> {
+    std::fs::read(push_subs_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<PushSubscription>>(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_push_subs(subs: &[PushSubscription]) -> bool {
+    // Local file only (gitignored); endpoints/keys are never logged or
+    // returned by any endpoint.
+    if std::fs::create_dir_all(data_dir()).is_err() {
+        return false;
+    }
+    let Ok(bytes) = serde_json::to_vec(subs) else { return false };
+    let tmp = data_dir().join("push_subscriptions.json.tmp");
+    if std::fs::write(&tmp, &bytes).is_err() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, push_subs_path()).is_ok()
+}
+
+/// Validate a browser PushSubscription shape. Pure function for tests.
+/// Push endpoints are https URLs issued by the browser push service;
+/// anything else is refused rather than stored.
+fn validate_subscription(sub: &PushSubscription) -> Result<(), &'static str> {
+    if !sub.endpoint.starts_with("https://") || sub.endpoint.len() > 2048 {
+        return Err("endpoint must be an https URL");
+    }
+    if sub.keys.p256dh.is_empty() || sub.keys.p256dh.len() > 512 {
+        return Err("keys.p256dh missing or too long");
+    }
+    if sub.keys.auth.is_empty() || sub.keys.auth.len() > 256 {
+        return Err("keys.auth missing or too long");
+    }
+    Ok(())
+}
+
+fn push_status_json(app: &App) -> Value {
+    let key = vapid_public_key();
+    let enabled = key.is_some();
+    json!({
+        "enabled": enabled,
+        "status": if enabled { "enabled" } else { "cannot_judge" },
+        "vapid_public_key": key,
+        "subscriptions": app.push_subs.lock().unwrap().len(),
+        "push_sent": false,
+        "note_zh": if enabled {
+            "推播訂閱已啟用：訂閱僅儲存於本機，本服務不主動外送推播。"
+        } else {
+            "推播未啟用（cannot_judge）：伺服器未設定 VAPID_PUBLIC_KEY，無法訂閱，也不會假造推播成功。"
+        },
+        "note_en": if enabled {
+            "Push subscription is enabled: subscriptions are stored locally only; this service does not send pushes itself."
+        } else {
+            "Push is not enabled (cannot_judge): VAPID_PUBLIC_KEY is not set on the server, so subscribing is unavailable and no push success is faked."
+        },
+    })
+}
+
+async fn push_status(State(app): State<App>) -> Json<Value> {
+    Json(push_status_json(&app))
+}
+
+async fn push_subscribe(State(app): State<App>, Json(sub): Json<PushSubscription>) -> Response {
+    if vapid_public_key().is_none() {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "ok": false, "status": "cannot_judge", "stored": false,
+                "push_sent": false,
+                "error_zh": "推播未啟用：未設定 VAPID_PUBLIC_KEY，訂閱未儲存。",
+                "error_en": "Push not enabled: VAPID_PUBLIC_KEY is not set; subscription not stored."
+            })),
+        )
+            .into_response();
+    }
+    if let Err(e) = validate_subscription(&sub) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"ok": false, "status": "invalid", "stored": false,
+                        "push_sent": false, "error_en": e})),
+        )
+            .into_response();
+    }
+    let mut subs = app.push_subs.lock().unwrap();
+    if let Some(existing) = subs.iter_mut().find(|s| s.endpoint == sub.endpoint) {
+        *existing = sub;
+    } else {
+        subs.push(sub);
+    }
+    let count = subs.len();
+    let saved = save_push_subs(&subs);
+    (
+        if saved { StatusCode::OK } else { StatusCode::INTERNAL_SERVER_ERROR },
+        Json(json!({
+            "ok": saved, "status": if saved { "stored" } else { "cannot_judge" },
+            "stored": saved, "subscriptions": count, "push_sent": false,
+            "note_zh": "訂閱已儲存於本機；本服務不外送推播，未寄送任何通知。",
+            "note_en": "Subscription stored locally; this service sends no pushes and no notification was sent."
+        })),
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct PushUnsubscribe {
+    endpoint: String,
+}
+
+async fn push_unsubscribe(State(app): State<App>, Json(body): Json<PushUnsubscribe>) -> Json<Value> {
+    let mut subs = app.push_subs.lock().unwrap();
+    let before = subs.len();
+    subs.retain(|s| s.endpoint != body.endpoint);
+    let removed = before - subs.len();
+    let saved = save_push_subs(&subs);
+    Json(json!({"ok": saved, "removed": removed, "subscriptions": subs.len(),
+                "push_sent": false}))
+}
+
+async fn manifest() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "application/manifest+json; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        include_str!("manifest.webmanifest"),
+    )
+}
+
+async fn service_worker() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+            (axum::http::HeaderName::from_static("service-worker-allowed"), "/"),
+        ],
+        include_str!("sw.js"),
+    )
+}
+
+async fn offline_page() -> Html<&'static str> {
+    Html(include_str!("offline.html"))
+}
+
+async fn icon_192() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "image/png"),
+      (header::CACHE_CONTROL, "public, max-age=86400")],
+     include_bytes!("icons/icon-192.png").as_slice())
+}
+async fn icon_512() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "image/png"),
+      (header::CACHE_CONTROL, "public, max-age=86400")],
+     include_bytes!("icons/icon-512.png").as_slice())
+}
+async fn icon_maskable_512() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "image/png"),
+      (header::CACHE_CONTROL, "public, max-age=86400")],
+     include_bytes!("icons/icon-maskable-512.png").as_slice())
+}
+async fn apple_touch_icon() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "image/png"),
+      (header::CACHE_CONTROL, "public, max-age=86400")],
+     include_bytes!("icons/apple-touch-icon.png").as_slice())
+}
+
 // ---------- idle exit + socket activation ----------
 static LAST_ACTIVITY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -987,6 +1210,7 @@ async fn main() {
         cache: Arc::new(Mutex::new(HashMap::new())),
         tokens: Arc::new(Mutex::new(HashMap::new())),
         geocode_cache: Arc::new(Mutex::new(HashMap::new())),
+        push_subs: Arc::new(Mutex::new(load_push_subs())),
     };
     let app = Router::new()
         .route("/", get(|| async { Html(INDEX) }))
@@ -1004,6 +1228,16 @@ async fn main() {
         .route("/api/tdx/check", post(tdx_check_api))
         .route("/api/export/stations.geojson", get(export_geojson))
         .route("/api/export/stations.csv", get(export_csv))
+        .route("/manifest.webmanifest", get(manifest))
+        .route("/sw.js", get(service_worker))
+        .route("/offline.html", get(offline_page))
+        .route("/icons/icon-192.png", get(icon_192))
+        .route("/icons/icon-512.png", get(icon_512))
+        .route("/icons/icon-maskable-512.png", get(icon_maskable_512))
+        .route("/icons/apple-touch-icon.png", get(apple_touch_icon))
+        .route("/api/push/status", get(push_status))
+        .route("/api/push/subscribe", post(push_subscribe))
+        .route("/api/push/unsubscribe", post(push_unsubscribe))
         .with_state(app_state)
         .layer(axum::middleware::from_fn(track_activity));
     let port: u16 = std::env::var("PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(8922);
@@ -1086,5 +1320,36 @@ mod tests {
         let d = haversine_m(25.0478, 121.5170, 24.9893, 121.3136);
         assert!(d > 19_000.0 && d < 23_000.0, "d={d}");
         assert_eq!(normalize("臺大"), normalize("台大"));
+    }
+
+    #[test]
+    fn pwa_assets_and_push_validation() {
+        let m: Value = serde_json::from_str(include_str!("manifest.webmanifest")).unwrap();
+        assert_eq!(m["display"], "standalone");
+        assert_eq!(m["start_url"], "/");
+        assert!(m["name"].as_str().unwrap().contains("Taiwan Public Bike"));
+        assert!(m["name"].as_str().unwrap().contains("台灣公共自行車"));
+        let icons = m["icons"].as_array().unwrap();
+        assert!(icons.iter().any(|i| i["sizes"] == "192x192"));
+        assert!(icons.iter().any(|i| i["sizes"] == "512x512" && i["purpose"] == "maskable"));
+        assert_eq!(&include_bytes!("icons/icon-192.png")[..4], b"\x89PNG");
+        assert_eq!(&include_bytes!("icons/icon-512.png")[..4], b"\x89PNG");
+        let sw = include_str!("sw.js");
+        assert!(sw.contains("staleWhileRevalidate"));
+        assert!(sw.contains("/offline.html"));
+        assert!(sw.contains("cannot_judge"));
+        assert!(include_str!("offline.html").contains("You are offline"));
+        let good = PushSubscription {
+            endpoint: "https://push.example/sub/1".into(),
+            expiration_time: None,
+            keys: PushKeys { p256dh: "abc".into(), auth: "def".into() },
+        };
+        assert!(validate_subscription(&good).is_ok());
+        let mut bad = good.clone();
+        bad.endpoint = "http://push.example/sub/1".into();
+        assert!(validate_subscription(&bad).is_err());
+        let mut nokey = good.clone();
+        nokey.keys.auth = String::new();
+        assert!(validate_subscription(&nokey).is_err());
     }
 }

@@ -1,0 +1,20 @@
+{
+  "name": "台灣公共自行車使用平台 / Taiwan Public Bike Platform",
+  "short_name": "公共自行車 Bike",
+  "description": "公共自行車 GIS 站點、即時可借車輛／可還空位、費用與會員、地址查鄰近站點（非官方，開放資料）。Public bike GIS stations, live bikes/docks, fares, membership and nearby-by-address (unofficial, open data).",
+  "lang": "zh-Hant",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f8",
+  "theme_color": "#1e8449",
+  "categories": ["travel", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>台灣公共自行車使用平台 Taiwan Public Bike Platform</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%231e8449%22/><text x=%2250%22 y=%2268%22 font-size=%2252%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22>B</text></svg>">
+<meta name="theme-color" content="#1e8449">
+<meta name="description" content="公共自行車 GIS 站點、即時可借／可還、費用與會員（非官方，開放資料）/ Taiwan public bike stations, live bikes/docks, fares and membership (unofficial, open data)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="公共自行車 Bike">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#17242e;--muted:#5b6b78;--accent:#1e8449;--accent2:#e67e22;--line:#d8e0e7;--bad:#c0392b}
@@ -37,6 +45,11 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertic
 @media(max-width:820px){.grid2{grid-template-columns:1fr}#map{height:380px}}
 footer{font-size:12px;color:var(--muted);padding:0 18px 24px;max-width:1280px;margin:0 auto}
 a{color:var(--accent)}
+#pwaBar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#pwaBar .spacer{flex:1}
+button:disabled{background:#9db8ae;border-color:#9db8ae;cursor:not-allowed}
+#offlineBanner{display:none;background:#8c1d1d;color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+#offlineBanner.show{display:block}
 </style>
 </head>
 <body>
@@ -48,6 +61,21 @@ a{color:var(--accent)}
   <button class="ghost" id="langBtn">English</button>
 </header>
 <div class="wrap">
+  <div id="offlineBanner" role="alert"><span id="offlineBannerText">目前離線：顯示的可能是快取資料，可借／可還數量可能不是最新；無法判讀不代表有車可借，請恢復連線後再確認。</span></div>
+  <section class="card" id="pwaCard">
+    <h3 id="pwaTitle" style="margin:0 0 8px">安裝與離線（PWA）</h3>
+    <div id="pwaBar">
+      <button id="installBtn" hidden>安裝到裝置</button>
+      <span class="muted" id="installHint">可透過瀏覽器選單「安裝應用程式／加入主畫面」安裝；安裝後可離線開啟已快取的頁面與查詢結果（地圖圖磚需連線，快取數量可能不是最新）。</span>
+      <span class="spacer"></span>
+      <span class="muted" id="netStatus"></span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="pushBtn" disabled>啟用推播通知</button>
+      <span class="muted" id="pushStatus"></span>
+    </div>
+    <p class="muted" id="pushNote" style="margin:8px 0 0">推播為訂閱框架：伺服器未設定 VAPID 公鑰時標示「未啟用（cannot_judge）」，不會假造推播成功；訂閱僅儲存於本機伺服器，本服務不主動外送通知。</p>
+  </section>
   <div class="card">
     <div class="row">
       <label id="cityLabel">資料範圍</label>
@@ -848,8 +876,8 @@ document.head.appendChild(css);
 </script>
 <script>
 const I18N={
-zh:{title:"台灣公共自行車使用平台",subtitle:"GIS 站點・即時可借車輛／可還空位・費用與會員・地址查鄰近站點",lang:"English",city:"資料範圍",load:"載入",auto:"每60秒自動更新",tdxCheck:"驗證金鑰",tdxNote:"金鑰只保存在本頁記憶體，經本機服務換 token，不儲存、不記錄。未填則用訪客模式（配額極低）。",tabMap:"GIS 圖台",tabNear:"地址查鄰近站點",tabFare:"費用與會員",tabDir:"22 縣市目錄",tabSrc:"資料來源",qPh:"站名 / 地址關鍵字",allDist:"全部行政區",onlyRent:"有車可借",onlyReturn:"有位可還",onlyElectric:"有電輔車",search:"搜尋",legend:"綠＝有車有位、橘＝車或位偏少、紅＝無車或無位、灰＝暫停營運；點地圖查附近站點",addrPh:"地址 / 地標 / 站名（例：台北101、桃園車站）",radius:"半徑（公尺）",nearBtn:"查詢鄰近站點",geoBtn:"使用我的位置",nearNote:"門牌地址定位受 OpenStreetMap 資料完整度限制，查無時請用地標、站名或在地圖上點選。",fareCalc:"費用估算",fareCounty:"借車縣市",fareMinutes:"騎乘分鐘",fareElectric:"電輔車",fareBtn:"估算",footer:"非官方發布。可借車輛與可還空位以營運單位即時資料為準；費用為估算，實際以營運單位公告與扣款為準。創作者 HHHuang，MIT 授權。",stations:"站點",active:"營運中",rent:"可借車輛",docks:"可還空位",electric:"電輔車",withBikes:"有車站點",withDocks:"有位站點",name:"站名",district:"行政區",address:"地址",capacity:"總格",general:"一般車",status:"狀態",updated:"更新時間",distance:"距離",walk:"步行約（分）",suspended:"暫停營運",normal:"正常",noDetail:"上游無明細",county:"縣市",system:"系統",access:"查詢方式",official:"官方連結",fare:"費用",member:"會員加入方式",note:"備註",dirNote:"有公共自行車系統 16 縣市（YouBike 13＋MOOVO 彰化/雲林/花蓮）；基隆、南投、宜蘭、澎湖、金門、連江目前無系統，如實標示不假造。免金鑰即時：臺北、新北、桃園；其餘需自填 TDX 金鑰或官方網站。",loading:"載入中…",failed:"載入失敗：",stale:"（上游失敗，顯示舊資料）",listShown:(a,b)=>`顯示 ${a} / ${b} 站（地圖顯示全部篩選結果）`,nearCenter:"定位：",noNear:"此半徑內無站點，請放大半徑或確認縣市範圍。",farePay:(n,b,s)=>`估計實付 NT$${n}（原價 NT$${b}，補助 NT$${s}）`,noSystem:"此縣市無公共自行車系統，無法估算。",geoFail:"無法取得位置，請改用地址查詢或地圖點選。"},
-en:{title:"Taiwan Public Bike Platform",subtitle:"GIS stations, live bikes/docks, fares and membership, nearby stations by address",lang:"Chinese",city:"Dataset",load:"Load",auto:"Auto-refresh every 60s",tdxCheck:"Verify key",tdxNote:"Key stays in page memory and is exchanged via the local service only; never stored or logged. Without a key, guest mode has a tiny quota.",tabMap:"GIS Map",tabNear:"Nearby by Address",tabFare:"Fares & Membership",tabDir:"22-County Directory",tabSrc:"Data Sources",qPh:"Station / address keyword",allDist:"All districts",onlyRent:"Bikes available",onlyReturn:"Docks available",onlyElectric:"E-bikes available",search:"Search",legend:"Green = bikes and docks, orange = low, red = none, grey = suspended; click map for nearby stations",addrPh:"Address / landmark / station (e.g. Taipei 101)",radius:"Radius (m)",nearBtn:"Find nearby stations",geoBtn:"Use my location",nearNote:"House-number geocoding depends on OpenStreetMap coverage; try a landmark, station name, or map click if not found.",fareCalc:"Fare Estimator",fareCounty:"Rental county",fareMinutes:"Minutes",fareElectric:"E-bike",fareBtn:"Estimate",footer:"Unofficial. Availability follows operator realtime data; fares are estimates and operator announcements/charges prevail. Creator HHHuang, MIT license.",stations:"Stations",active:"Active",rent:"Bikes to rent",docks:"Docks to return",electric:"E-bikes",withBikes:"Stations with bikes",withDocks:"Stations with docks",name:"Station",district:"District",address:"Address",capacity:"Capacity",general:"General",status:"Status",updated:"Updated",distance:"Distance",walk:"Walk (min)",suspended:"Suspended",normal:"Active",noDetail:"No upstream detail",county:"County",system:"System",access:"Access",official:"Official link",fare:"Fares",member:"How to join",note:"Notes",dirNote:"16 counties have public bike systems (YouBike 13 + MOOVO Changhua/Yunlin/Hualien); Keelung, Nantou, Yilan, Penghu, Kinmen and Lienchiang have none and are labelled honestly. Keyless realtime: Taipei, New Taipei, Taoyuan; others need a user-supplied TDX key or the official site.",loading:"Loading...",failed:"Load failed: ",stale:" (upstream failed; showing stale data)",listShown:(a,b)=>`Showing ${a} / ${b} stations (map shows all filtered)`,nearCenter:"Located: ",noNear:"No stations within this radius; enlarge it or check the dataset.",farePay:(n,b,s)=>`Estimated pay NT$${n} (before subsidy NT$${b}, subsidy NT$${s})`,noSystem:"No public bike system in this county; cannot estimate.",geoFail:"Location unavailable; use address search or map click."}
+zh:{title:"台灣公共自行車使用平台",subtitle:"GIS 站點・即時可借車輛／可還空位・費用與會員・地址查鄰近站點",lang:"English",city:"資料範圍",load:"載入",auto:"每60秒自動更新",tdxCheck:"驗證金鑰",tdxNote:"金鑰只保存在本頁記憶體，經本機服務換 token，不儲存、不記錄。未填則用訪客模式（配額極低）。",tabMap:"GIS 圖台",tabNear:"地址查鄰近站點",tabFare:"費用與會員",tabDir:"22 縣市目錄",tabSrc:"資料來源",qPh:"站名 / 地址關鍵字",allDist:"全部行政區",onlyRent:"有車可借",onlyReturn:"有位可還",onlyElectric:"有電輔車",search:"搜尋",legend:"綠＝有車有位、橘＝車或位偏少、紅＝無車或無位、灰＝暫停營運；點地圖查附近站點",addrPh:"地址 / 地標 / 站名（例：台北101、桃園車站）",radius:"半徑（公尺）",nearBtn:"查詢鄰近站點",geoBtn:"使用我的位置",nearNote:"門牌地址定位受 OpenStreetMap 資料完整度限制，查無時請用地標、站名或在地圖上點選。",fareCalc:"費用估算",fareCounty:"借車縣市",fareMinutes:"騎乘分鐘",fareElectric:"電輔車",fareBtn:"估算",footer:"非官方發布。可借車輛與可還空位以營運單位即時資料為準；費用為估算，實際以營運單位公告與扣款為準。創作者 HHHuang，MIT 授權。",stations:"站點",active:"營運中",rent:"可借車輛",docks:"可還空位",electric:"電輔車",withBikes:"有車站點",withDocks:"有位站點",name:"站名",district:"行政區",address:"地址",capacity:"總格",general:"一般車",status:"狀態",updated:"更新時間",distance:"距離",walk:"步行約（分）",suspended:"暫停營運",normal:"正常",noDetail:"上游無明細",county:"縣市",system:"系統",access:"查詢方式",official:"官方連結",fare:"費用",member:"會員加入方式",note:"備註",dirNote:"有公共自行車系統 16 縣市（YouBike 13＋MOOVO 彰化/雲林/花蓮）；基隆、南投、宜蘭、澎湖、金門、連江目前無系統，如實標示不假造。免金鑰即時：臺北、新北、桃園；其餘需自填 TDX 金鑰或官方網站。",loading:"載入中…",failed:"載入失敗：",stale:"（上游失敗，顯示舊資料）",listShown:(a,b)=>`顯示 ${a} / ${b} 站（地圖顯示全部篩選結果）`,nearCenter:"定位：",noNear:"此半徑內無站點，請放大半徑或確認縣市範圍。",farePay:(n,b,s)=>`估計實付 NT$${n}（原價 NT$${b}，補助 NT$${s}）`,noSystem:"此縣市無公共自行車系統，無法估算。",pwaTitle:"安裝與離線（PWA）",installBtn:"安裝到裝置",pwaHint:"可透過瀏覽器選單「安裝應用程式／加入主畫面」安裝；安裝後可離線開啟已快取的頁面與查詢結果（地圖圖磚需連線，快取數量可能不是最新）。",pushBtn:"啟用推播通知",pushNote:"推播為訂閱框架：伺服器未設定 VAPID 公鑰時標示「未啟用（cannot_judge）」，不會假造推播成功；訂閱僅儲存於本機伺服器，本服務不主動外送通知。",offlineBanner:"目前離線：顯示的可能是快取資料，可借／可還數量可能不是最新；無法判讀不代表有車可借，請恢復連線後再確認。",online:"連線中",offline:"離線（快取）",pushChecking:"推播狀態確認中…",pushDisabled:"推播未啟用（cannot_judge）：伺服器未設定 VAPID 公鑰。",pushReady:"推播可訂閱：訂閱僅儲存於本機，不外送通知。",pushSubscribed:"已訂閱推播（儲存於本機；本服務不外送通知）。",pushDenied:"通知權限被拒絕，未訂閱。",pushUnsupported:"此瀏覽器不支援 Web Push（cannot_judge）。",pushFailed:"推播訂閱失敗，未假造成功；請稍後再試。",installReady:"可安裝到此裝置。",installed:"已安裝。",geoFail:"無法取得位置，請改用地址查詢或地圖點選。"},
+en:{title:"Taiwan Public Bike Platform",subtitle:"GIS stations, live bikes/docks, fares and membership, nearby stations by address",lang:"Chinese",city:"Dataset",load:"Load",auto:"Auto-refresh every 60s",tdxCheck:"Verify key",tdxNote:"Key stays in page memory and is exchanged via the local service only; never stored or logged. Without a key, guest mode has a tiny quota.",tabMap:"GIS Map",tabNear:"Nearby by Address",tabFare:"Fares & Membership",tabDir:"22-County Directory",tabSrc:"Data Sources",qPh:"Station / address keyword",allDist:"All districts",onlyRent:"Bikes available",onlyReturn:"Docks available",onlyElectric:"E-bikes available",search:"Search",legend:"Green = bikes and docks, orange = low, red = none, grey = suspended; click map for nearby stations",addrPh:"Address / landmark / station (e.g. Taipei 101)",radius:"Radius (m)",nearBtn:"Find nearby stations",geoBtn:"Use my location",nearNote:"House-number geocoding depends on OpenStreetMap coverage; try a landmark, station name, or map click if not found.",fareCalc:"Fare Estimator",fareCounty:"Rental county",fareMinutes:"Minutes",fareElectric:"E-bike",fareBtn:"Estimate",footer:"Unofficial. Availability follows operator realtime data; fares are estimates and operator announcements/charges prevail. Creator HHHuang, MIT license.",stations:"Stations",active:"Active",rent:"Bikes to rent",docks:"Docks to return",electric:"E-bikes",withBikes:"Stations with bikes",withDocks:"Stations with docks",name:"Station",district:"District",address:"Address",capacity:"Capacity",general:"General",status:"Status",updated:"Updated",distance:"Distance",walk:"Walk (min)",suspended:"Suspended",normal:"Active",noDetail:"No upstream detail",county:"County",system:"System",access:"Access",official:"Official link",fare:"Fares",member:"How to join",note:"Notes",dirNote:"16 counties have public bike systems (YouBike 13 + MOOVO Changhua/Yunlin/Hualien); Keelung, Nantou, Yilan, Penghu, Kinmen and Lienchiang have none and are labelled honestly. Keyless realtime: Taipei, New Taipei, Taoyuan; others need a user-supplied TDX key or the official site.",loading:"Loading...",failed:"Load failed: ",stale:" (upstream failed; showing stale data)",listShown:(a,b)=>`Showing ${a} / ${b} stations (map shows all filtered)`,nearCenter:"Located: ",noNear:"No stations within this radius; enlarge it or check the dataset.",farePay:(n,b,s)=>`Estimated pay NT$${n} (before subsidy NT$${b}, subsidy NT$${s})`,noSystem:"No public bike system in this county; cannot estimate.",pwaTitle:"Install & offline (PWA)",installBtn:"Install app",pwaHint:"Install via the browser menu (Install app / Add to Home Screen). After installing, cached pages and results open offline (map tiles still need a connection; cached counts may be stale).",pushBtn:"Enable push notifications",pushNote:"Push is a subscription framework: when the server has no VAPID public key it is labelled not enabled (cannot_judge) and no push success is faked. Subscriptions are stored on the local server only; this service does not send notifications itself.",offlineBanner:"You are offline: shown data may come from cache and bike/dock counts may be stale. Cannot-judge does not mean bikes are available; reconnect and check again.",online:"Online",offline:"Offline (cached)",pushChecking:"Checking push status...",pushDisabled:"Push not enabled (cannot_judge): no VAPID public key on the server.",pushReady:"Push subscription available: stored locally only, no notifications are sent.",pushSubscribed:"Push subscribed (stored locally; this service sends no notifications).",pushDenied:"Notification permission denied; not subscribed.",pushUnsupported:"This browser does not support Web Push (cannot_judge).",pushFailed:"Push subscription failed; no success was faked. Try again later.",installReady:"Ready to install on this device.",installed:"Installed.",geoFail:"Location unavailable; use address search or map click."}
 };
 let lang="zh", cities=[], directory=[], summary=null, stations=[], lastNearby=[], lastTotal=0, map, layer, centerMarker, refreshTimer=null;
 const $=id=>document.getElementById(id);
@@ -987,6 +1015,7 @@ function switchTab(id){
 }
 function applyLang(){
   const x=t();
+  document.documentElement.lang=lang==="zh"?"zh-Hant":"en";
   document.title=x.title;$("title").textContent=x.title;$("subtitle").textContent=x.subtitle;$("langBtn").textContent=x.lang;
   $("cityLabel").textContent=x.city;$("loadBtn").textContent=x.load;$("autoLabel").textContent=x.auto;
   $("tdxCheckBtn").textContent=x.tdxCheck;$("tdxNote").textContent=x.tdxNote;
@@ -997,6 +1026,10 @@ function applyLang(){
   $("fareCalcTitle").textContent=x.fareCalc;$("fareCountyLabel").textContent=x.fareCounty;$("fareMinutesLabel").textContent=x.fareMinutes;
   $("fareElectricLabel").textContent=x.fareElectric;$("fareBtn").textContent=x.fareBtn;$("footer").textContent=x.footer;
   $("city").innerHTML=cities.map(c=>`<option value="${c.code}">${esc(lang==="zh"?c.name_zh:c.name_en)}</option>`).join("");
+  $("pwaTitle").textContent=x.pwaTitle;$("installBtn").textContent=x.installBtn;
+  $("pushBtn").textContent=x.pushBtn;$("pushNote").textContent=x.pushNote;
+  $("offlineBannerText").textContent=x.offlineBanner;
+  renderPwaStatus();
   renderSummary();renderFareCounty();renderDirectory();renderSources();
   $("stationHead").innerHTML=heads(false);
   $("stationBody").innerHTML=stations.slice(0,300).map(s=>stationRow(s,false)).join("");
@@ -1054,6 +1087,55 @@ $("autoRefresh").onchange=()=>{
   refreshTimer=$("autoRefresh").checked?setInterval(loadAll,60000):null;
 };
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+
+/* ---- PWA: service worker, install prompt, Web Push framework ---- */
+let pushState="checking", installState="hint", deferredInstall=null;
+function renderPwaStatus(){const x=t();
+  $("netStatus").textContent=navigator.onLine?x.online:x.offline;
+  $("offlineBanner").classList.toggle("show",!navigator.onLine);
+  $("installHint").textContent=installState==="ready"?x.installReady:installState==="installed"?x.installed:x.pwaHint;
+  const map={checking:x.pushChecking,disabled:x.pushDisabled,ready:x.pushReady,subscribed:x.pushSubscribed,denied:x.pushDenied,unsupported:x.pushUnsupported,failed:x.pushFailed};
+  $("pushStatus").textContent=map[pushState]||x.pushChecking;
+  $("pushBtn").disabled=(pushState!=="ready");}
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;
+  installState="ready";$("installBtn").hidden=false;renderPwaStatus();});
+window.addEventListener("appinstalled",()=>{deferredInstall=null;installState="installed";
+  $("installBtn").hidden=true;renderPwaStatus();});
+$("installBtn").onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();
+  try{await deferredInstall.userChoice;}catch(e){/* user dismissed */}
+  deferredInstall=null;$("installBtn").hidden=true;};
+window.addEventListener("online",renderPwaStatus);
+window.addEventListener("offline",renderPwaStatus);
+function urlBase64ToUint8Array(s){const pad="=".repeat((4-s.length%4)%4);
+  const b=(s+pad).replace(/-/g,"+").replace(/_/g,"/");
+  const raw=atob(b);const out=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;}
+async function initPush(reg){
+  if(!("PushManager" in window)||!("Notification" in window)||!reg){pushState="unsupported";renderPwaStatus();return;}
+  try{
+    const r=await fetch("/api/push/status");const j=await r.json();
+    if(!j.enabled||!j.vapid_public_key){pushState="disabled";renderPwaStatus();return;}
+    window.__vapidPublicKey=j.vapid_public_key;
+    const existing=await reg.pushManager.getSubscription();
+    pushState=existing?"subscribed":"ready";renderPwaStatus();
+  }catch(e){pushState="failed";renderPwaStatus();}}
+$("pushBtn").onclick=async()=>{
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const perm=await Notification.requestPermission();
+    if(perm!=="granted"){pushState="denied";renderPwaStatus();return;}
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,
+      applicationServerKey:urlBase64ToUint8Array(window.__vapidPublicKey)});
+    const r=await fetch("/api/push/subscribe",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(sub)});
+    const j=await r.json();
+    pushState=(r.ok&&j.stored)?"subscribed":"failed";renderPwaStatus();
+  }catch(e){pushState="failed";renderPwaStatus();}};
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("/sw.js",{scope:"/"})
+    .then(reg=>initPush(reg))
+    .catch(()=>{pushState="unsupported";renderPwaStatus();});
+}else{pushState="unsupported";}
 init().catch(e=>$("loadError").textContent=e.message);
 </script>
 </body>

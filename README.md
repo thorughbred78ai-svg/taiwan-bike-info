@@ -53,6 +53,7 @@ Rust axum 單一服務（綁 `127.0.0.1:8922`、前端內嵌、mimalloc、system
 - **費用與會員**：逐縣市費率、補助、會員加入方式（YouBike App／官網註冊、綁卡、單次租車預授權、傷害險；MOOVO App／官網註冊與綁卡）與官方連結；費用估算器依借車縣市、分鐘、車種估算實付（估算方法見下）。
 - **22 縣市目錄**：有系統 16 縣市（YouBike 13：臺北、新北、桃園、新竹市、新竹縣、苗栗、臺中、嘉義縣、嘉義市、臺南、高雄、屏東、臺東；MOOVO 3：彰化、雲林、花蓮）逐一標示免金鑰即時／需 TDX 金鑰／官方網站；基隆、南投、宜蘭、澎湖、金門、連江目前無公共自行車系統，誠實標示並附縣市政府官方連結。
 - **雙語介面**：繁體中文／English（英文介面無中文殘留，站名／地址用上游英文欄位）。
+- **PWA 離線與推播（v1.2.0）**：可安裝、離線快取與 Web Push 訂閱框架，見下方專節。
 
 ## 費用估算方法（誠實標示）
 
@@ -73,7 +74,7 @@ Rust axum 單一服務（綁 `127.0.0.1:8922`、前端內嵌、mimalloc、system
 ## 開發
 
 ```bash
-cargo test            # 6 個單元測試（目錄、解析、TDX 合併、費率、距離）
+cargo test            # 7 個單元測試（目錄、解析、TDX 合併、費率、距離、PWA/推播驗證）
 cargo build --release
 PORT=8922 IDLE_TIMEOUT_SECS=0 ./target/release/taiwan-bike-info
 # systemd socket activation 範例見 systemd/
@@ -139,7 +140,38 @@ The undocumented YouBike website map feed is **not** integrated; only official o
 
 GIS map with OSM/NLSC basemaps and availability-colored stations; keyword/district/bikes/docks/e-bike filters; optional 60-second auto-refresh; GeoJSON/CSV export; nearby-by-address with walk estimates; per-county fares, subsidies, membership steps (YouBike app/website registration, card binding, single-rental pre-authorization, injury insurance; MOOVO app/website registration) and official links; fare estimator by county, minutes and bike type. The directory covers all 22 counties: 16 with systems (YouBike 13, MOOVO Changhua/Yunlin/Hualien) and 6 without (Keelung, Nantou, Yilan, Penghu, Kinmen, Lienchiang), labelled honestly. MOOVO is dockless, so TDX return-dock counts may be absent and are shown as "-". Fares/subsidies are set by counties and operators and may change (checked 2026-12-25). Local service only (127.0.0.1); no rental, payment or member login.
 
-See [docs/API.md](docs/API.md), [SKILL.md](SKILL.md), [mcp/README.md](mcp/README.md), [examples/](examples/) and [telegram/README.md](telegram/README.md). Run `cargo test` (6 unit tests) and `cargo build --release`; systemd socket-activation examples are in `systemd/`.
+See [docs/API.md](docs/API.md), [SKILL.md](SKILL.md), [mcp/README.md](mcp/README.md), [examples/](examples/) and [telegram/README.md](telegram/README.md). Run `cargo test` (7 unit tests) and `cargo build --release`; systemd socket-activation examples are in `systemd/`.
+
+## PWA 離線與推播 / PWA offline & push (v1.2.0)
+
+- 繁體中文：可安裝 PWA（`manifest.webmanifest` 雙語名稱、原創 PNG icons，
+  無外部 logo）。Service worker 預快取 app shell（首頁、離線頁、manifest、
+  icons），同源 API GET 採 stale-while-revalidate；離線時顯示離線提示，
+  快取的可借／可還數量可能不是最新，「無法判讀」不代表有車可借。地圖
+  圖磚與 CDN 為跨源、僅走網路，離線地圖可能空白。安裝：瀏覽器選單
+  「安裝應用程式／加入主畫面」，或頁面出現安裝按鈕時點選。Web Push 為
+  訂閱框架：`VAPID_PUBLIC_KEY` 未設定時狀態為 `cannot_judge`／未啟用、
+  訂閱被拒，絕不假造推播成功；設定後訂閱僅儲存於本機
+  `data/push_subscriptions.json`（600、gitignore），本服務不讀私鑰、
+  不主動外送任何通知。PWA 需 HTTPS 或 localhost 等安全內容環境。
+  環境變數另有 `VAPID_PUBLIC_KEY`（Web Push 公鑰）與 `DATA_DIR`
+  （訂閱儲存目錄，預設 `data/`）。
+- English: Installable PWA (bilingual `manifest.webmanifest`, original PNG
+  icons, no external logo). The service worker precaches the app shell
+  (home, offline page, manifest, icons) and serves same-origin API GETs
+  stale-while-revalidate; an offline banner is shown and cached bike/dock
+  counts may be stale — cannot-judge never means bikes are available.
+  Map tiles/CDN are cross-origin and network-only, so the map may be
+  blank offline. Install via the browser menu (Install app / Add to Home
+  Screen) or the in-page install button when offered. Web Push is a
+  subscription framework: without `VAPID_PUBLIC_KEY` the status is
+  `cannot_judge` / not enabled and subscriptions are refused — no push
+  success is ever faked. When configured, subscriptions are stored only
+  in local `data/push_subscriptions.json` (mode 600, gitignored); this
+  service reads no private key and sends no notifications itself. A PWA
+  needs a secure context (HTTPS or localhost). Extra env vars:
+  `VAPID_PUBLIC_KEY` (Web Push public key) and `DATA_DIR` (subscription
+  storage directory, default `data/`).
 
 ## 地圖引擎 / Map engine
 

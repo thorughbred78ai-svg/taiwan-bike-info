@@ -32,5 +32,6 @@ cargo run --release   # http://127.0.0.1:8922
 - `GET /api/nearby-address?city=&q=台北101&radius=800` 地址查鄰近站點
 - `GET /api/fare-estimate?county=Taoyuan&minutes=90&electric=0` 費用估算
 - `GET /api/export/stations.geojson`、`GET /api/export/stations.csv`
+- PWA: `GET /manifest.webmanifest`, `GET /sw.js`, `GET /offline.html`; push status `GET /api/push/status` (`cannot_judge` when `VAPID_PUBLIC_KEY` unset; subscriptions stored locally only, never sent by this service)
 
 完整文件見 docs/API.md；MCP 整合說明見 mcp/README.md。
