@@ -1,6 +1,6 @@
 [package]
 name = "taiwan-bike-info"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "台灣公共自行車使用平台 / Taiwan public bike platform: GIS stations, realtime bikes/docks, fares, membership and nearby-by-address from Taipei/New Taipei/Taoyuan open data (no key) and MOTC TDX for 16 bike counties (user-supplied key), plus a 22-county directory"
 license = "MIT"

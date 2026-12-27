@@ -140,3 +140,8 @@ The undocumented YouBike website map feed is **not** integrated; only official o
 GIS map with OSM/NLSC basemaps and availability-colored stations; keyword/district/bikes/docks/e-bike filters; optional 60-second auto-refresh; GeoJSON/CSV export; nearby-by-address with walk estimates; per-county fares, subsidies, membership steps (YouBike app/website registration, card binding, single-rental pre-authorization, injury insurance; MOOVO app/website registration) and official links; fare estimator by county, minutes and bike type. The directory covers all 22 counties: 16 with systems (YouBike 13, MOOVO Changhua/Yunlin/Hualien) and 6 without (Keelung, Nantou, Yilan, Penghu, Kinmen, Lienchiang), labelled honestly. MOOVO is dockless, so TDX return-dock counts may be absent and are shown as "-". Fares/subsidies are set by counties and operators and may change (checked 2026-12-25). Local service only (127.0.0.1); no rental, payment or member login.
 
 See [docs/API.md](docs/API.md), [SKILL.md](SKILL.md), [mcp/README.md](mcp/README.md), [examples/](examples/) and [telegram/README.md](telegram/README.md). Run `cargo test` (6 unit tests) and `cargo build --release`; systemd socket-activation examples are in `systemd/`.
+
+## 地圖引擎 / Map engine
+
+- 繁體中文：互動地圖使用 MapLibre GL JS 4.7.1 與 OpenFreeMap 向量圖磚（OpenStreetMap 資料）；NLSC 臺灣通用電子地圖與 WMS 疊圖仍可切換。縮放、拖曳、popup 與搜尋行為維持不變；無資料或無法判讀時不標示安全。
+- English: Interactive maps use MapLibre GL JS 4.7.1 with OpenFreeMap vector tiles (OpenStreetMap data); NLSC e-Map raster and WMS overlays remain switchable. Zoom, pan, popups and search are preserved; missing or cannot-judge data is never shown as safe.
