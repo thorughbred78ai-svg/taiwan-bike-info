@@ -155,7 +155,7 @@ See [docs/API.md](docs/API.md), [SKILL.md](SKILL.md), [mcp/README.md](mcp/README
   `data/push_subscriptions.json`（600、gitignore），本服務不讀私鑰、
   不主動外送任何通知。PWA 需 HTTPS 或 localhost 等安全內容環境。
   環境變數另有 `VAPID_PUBLIC_KEY`（Web Push 公鑰）與 `DATA_DIR`
-  （訂閱儲存目錄，預設 `data/`）。
+  （訂閱儲存目錄，預設 `data/`）。金鑰產生與寄送端現況見 [docs/VAPID.md](docs/VAPID.md)。
 - English: Installable PWA (bilingual `manifest.webmanifest`, original PNG
   icons, no external logo). The service worker precaches the app shell
   (home, offline page, manifest, icons) and serves same-origin API GETs
@@ -171,7 +171,7 @@ See [docs/API.md](docs/API.md), [SKILL.md](SKILL.md), [mcp/README.md](mcp/README
   service reads no private key and sends no notifications itself. A PWA
   needs a secure context (HTTPS or localhost). Extra env vars:
   `VAPID_PUBLIC_KEY` (Web Push public key) and `DATA_DIR` (subscription
-  storage directory, default `data/`).
+  storage directory, default `data/`). Key generation and honest sender status: [docs/VAPID.md](docs/VAPID.md).
 
 ## 地圖引擎 / Map engine
 
