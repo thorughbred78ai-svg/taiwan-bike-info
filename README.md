@@ -38,7 +38,7 @@ Rust axum 單一服務（綁 `127.0.0.1:8922`、前端內嵌、mimalloc、system
 |---|---|---|---|---|
 | 臺北市 YouBike2.0 即時資訊（臺北市資料大平臺） | `tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json` | 免 | 200：1,836 站，含可借／可還／總格／座標／地址；**無電輔車明細**（顯示「上游無明細」，不假造） | `city=TaipeiOpen`（預設） |
 | 新北市 YouBike2.0 即時資訊（新北市資料開放平臺） | `data.ntpc.gov.tw/api/datasets/010E5B15-.../json?page=0&size=5000` | 免 | 200：1,644 站，含 `yb2_quantity`／`eyb_quantity` 電輔明細 | `city=NewTaipeiOpen` |
-| 桃園市 YouBike2.0 即時資訊（桃園資料開放平台） | `opendata.tycg.gov.tw/api/v1/dataset.api_access?rid=08274d61-...&format=json&limit=2000` | 免 | 200：767 站，`sbi_detail` 含 yb2／eyb 明細；不帶 `limit` 只回 20 站 | `city=TaoyuanOpen` |
+| 桃園 YouBike2.0 即時資訊（桃園資料開放平台） | `opendata.tycg.gov.tw/api/v1/dataset.api_access?rid=08274d61-...&format=json&limit=2000` | 免 | 200：767 站，`sbi_detail` 含 yb2／eyb 明細；不帶 `limit` 只回 20 站 | `city=TaoyuanOpen` |
 | 臺中市公共自行車開放資料（舊資源） | `newdatacenter.taichung.gov.tw` resource download | 免 | 2026-12-25 舊 resource id 回 `success=false` 無資料，故臺中改走 TDX 金鑰路徑，如實標示 | `city=Taichung`（TDX） |
 | 交通部 TDX 公共自行車 Station＋Availability | `tdx.transportdata.tw/api/basic/v2/Bike/...` | 使用者自填 Client Id/Secret；訪客配額極低 | 2026-12-25 訪客模式回 HTTP 429（配額用盡），本平台如實顯示不假造；金鑰路徑依 TDX Bike API 實作，涵蓋 16 個有公共自行車縣市 | `city=Taipei`…`TaitungCounty` |
 | OpenStreetMap Nominatim | `nominatim.openstreetmap.org` | 免 | 地標／站名可定位（如台北101）；門牌地址常查無結果 | `GET /api/geocode`、`GET /api/nearby-address` |
@@ -88,7 +88,7 @@ PORT=8922 IDLE_TIMEOUT_SECS=0 ./target/release/taiwan-bike-info
 |---|---|---|---|
 | 臺北市 | YouBike 2.0/2.0E | 免金鑰即時（`TaipeiOpen`，實測 1,836 站） | [YouBike](https://www.youbike.com.tw/) |
 | 新北市 | YouBike 2.0/2.0E | 免金鑰即時（`NewTaipeiOpen`，實測 1,644 站） | [YouBike](https://www.youbike.com.tw/) |
-| 桃園市 | YouBike 2.0/2.0E | 免金鑰即時（`TaoyuanOpen`，實測 767 站） | [YouBike](https://www.youbike.com.tw/) |
+| 桃園 | YouBike 2.0/2.0E | 免金鑰即時（`TaoyuanOpen`，實測 767 站） | [YouBike](https://www.youbike.com.tw/) |
 | 臺中市 | YouBike 2.0/2.0E | 需 TDX 金鑰（開放資料舊資源實測無資料） | [YouBike](https://www.youbike.com.tw/) |
 | 臺南市 | YouBike 2.0/2.0E | 需 TDX 金鑰 | [YouBike](https://www.youbike.com.tw/) |
 | 高雄市 | YouBike 2.0/2.0E | 需 TDX 金鑰 | [YouBike](https://www.youbike.com.tw/) |
