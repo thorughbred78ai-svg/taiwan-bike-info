@@ -20,7 +20,7 @@
 
 ## 繁體中文
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-bike-info)](https://github.com/thorughbred78ai-svg/taiwan-bike-info/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/) [![Taiwan Open Data](https://img.shields.io/badge/Taiwan-Open%20Data-1e8449)](https://github.com/thorughbred78ai-svg/taiwan-bike-info)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-bike-info)](https://github.com/thorughbred78ai-svg/taiwan-bike-info/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/) [![Taiwan Open Data](https://img.shields.io/badge/Taiwan-Open%20Data-1e8449)](https://github.com/thorughbred78ai-svg/taiwan-bike-info)
 
 ![主畫面截圖 Screenshot](docs/screenshot.png)
 
@@ -113,13 +113,13 @@ PORT=8922 IDLE_TIMEOUT_SECS=0 ./target/release/taiwan-bike-info
 
 ## English
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-bike-info)](https://github.com/thorughbred78ai-svg/taiwan-bike-info/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-bike-info)](https://github.com/thorughbred78ai-svg/taiwan-bike-info/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 
 ![Screenshot](docs/screenshot.png)
 
 **Quick start:** `git clone https://github.com/thorughbred78ai-svg/taiwan-bike-info.git && cd taiwan-bike-info && cargo run --release`, then open <http://127.0.0.1:8922>. A prebuilt Linux x86_64 binary is on [Releases](https://github.com/thorughbred78ai-svg/taiwan-bike-info/releases).
 
-Creator: HHHuang. License: MIT. No header logo, no bundled keys, no personal data.
+Creator: HHHuang. License: MIT OR Apache-2.0. No header logo, no bundled keys, no personal data.
 
 > **Unofficial.** Bike/dock availability follows operator realtime data. Fares are estimates excluding citizen-card/TPASS/transfer discounts and cross-area dispatch fees; operator announcements and actual charges prevail.
 
